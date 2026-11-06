@@ -967,3 +967,18 @@ body {
 .lock-mini-wrap { display: flex; justify-content: flex-end; margin: 4px 6px 0; }
 .lock-mini { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: transparent; font-size: 15px; line-height: 1; opacity: .55; cursor: pointer; }
 .lock-mini:hover, .lock-mini:focus-visible { opacity: 1; background: var(--surface-2); }
+
+/* Money left card: the period button and the "Show money for" sheet */
+.hero-period { border: 0; background: none; padding: 2px 0; font: inherit; color: inherit; cursor: pointer; }
+.period-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.period-quick .chip { flex: none; }
+.period-head { margin: 16px 2px 8px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+.month-year { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.month-year b { font-size: 16px; }
+.month-year .icon-btn:disabled { opacity: .35; }
+.month-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.month-grid .pm { position: relative; padding: 11px 0; border: 1.5px solid var(--line); border-radius: 12px; background: var(--surface); font: inherit; font-weight: 600; color: var(--ink); }
+.month-grid .pm.has::after { content: ''; position: absolute; left: 50%; bottom: 4px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--accent); }
+.month-grid .pm.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.month-grid .pm.on::after { background: var(--accent-ink); }
+.month-grid .pm:disabled { opacity: .35; }

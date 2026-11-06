@@ -54,11 +54,7 @@
 
       <div class="card hero">
         <div class="hero-head">
-          <label class="hero-period"><span id="hero-month">This month</span><i aria-hidden="true">▾</i>
-            <select id="hero-range" aria-label="Show money for">
-              <option value="1">This month</option><option value="2">Last 2 months</option><option value="3">Last 3 months</option>
-              <option value="6">Last 6 months</option><option value="12">Last 1 year</option><option value="24">Last 2 years</option>
-            </select></label>
+          <button type="button" class="hero-period" id="hero-period" aria-label="Choose the period"><span id="hero-month">This month</span><i aria-hidden="true">▾</i></button>
           <span class="small" id="hero-sub"></span>
           <button class="tip-btn" data-tip="hero"></button>
         </div>
@@ -450,6 +446,26 @@
         <button type="submit" class="btn primary" id="f-save">Save</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- ============ Period for the Money left card ============ -->
+  <dialog id="period-sheet" class="sheet">
+    <div class="sheet-head">
+      <h2>Show money for</h2>
+      <button type="button" class="icon-btn sm" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="period-quick" id="period-quick"></div>
+    <h4 class="period-head">A month</h4>
+    <div class="month-year"><button type="button" class="icon-btn sm" id="pm-prev" aria-label="Previous year"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <b id="pm-year"></b>
+      <button type="button" class="icon-btn sm" id="pm-next" aria-label="Next year"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div>
+    <div class="month-grid" id="pm-grid"></div>
+    <h4 class="period-head">Dates</h4>
+    <div class="field-row">
+      <label class="field"><span>From</span><input type="date" id="pr-from"></label>
+      <label class="field"><span>To</span><input type="date" id="pr-to"></label>
+    </div>
+    <button type="button" class="btn primary block" id="pr-apply">Show these dates</button>
   </dialog>
 
   <!-- ============ Add sheet (the + button) ============ -->

@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '1.17.1';
+  const APP_VERSION = '1.18.0';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
   const inr = (n) => (n < 0 ? '−' : '') + '₹' + Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -888,16 +888,59 @@
   /* =====================================================================
    * HOME
    * ===================================================================== */
-  /* ---------- Money left card: period (this month … 2 years) ----------- */
-  const HERO_KEY = 'kaasu.heroRange';
-  let heroN = 1;
-  try { heroN = [1, 2, 3, 6, 12, 24].includes(+localStorage.getItem(HERO_KEY)) ? +localStorage.getItem(HERO_KEY) : 1; } catch (e) { /* ignore */ }
+  /* ---------- Money left card: the period it shows ----------------------
+   * { kind: 'this' }                 this month (moves on with the calendar)
+   * { kind: 'month', ym }            one particular month
+   * { kind: 'last', n }              the last n months, this one included
+   * { kind: 'fy' }                   this financial year (April → now)
+   * { kind: 'range', from, to }      any dates, from the calendar
+   * Saved on this phone. */
+  const PERIOD_KEY = 'kaasu.heroPeriod.v2';
+  let heroPeriod = { kind: 'this' };
+  try {
+    const saved = JSON.parse(localStorage.getItem(PERIOD_KEY) || 'null');
+    const old = +localStorage.getItem('kaasu.heroRange');   // the earlier "last n months" list
+    if (saved && saved.kind) heroPeriod = saved;
+    else if (old > 1) heroPeriod = { kind: 'last', n: old };
+  } catch (e) { /* ignore */ }
+  const ymOf = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1);
+  const dayLabel = (s, withYear) => new Date(s + 'T00:00:00').toLocaleDateString('en-IN', withYear ? { day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' });
   function heroRange() {
-    const now = new Date(), y = now.getFullYear(), m = now.getMonth(), n = heroN;
-    const first = new Date(y, m - n + 1, 1);
-    const label = n === 1 ? monthName(y, m)
-      : (first.getFullYear() === y ? first.toLocaleString('en-IN', { month: 'short' }) : monthName(first.getFullYear(), first.getMonth(), true)) + ' – ' + monthName(y, m, true);
-    return { n, y, m, first, from: iso(first), to: monthEnd(y, m), label };
+    const now = new Date();
+    const p = heroPeriod || { kind: 'this' };
+    const one = (y, m) => ({ single: true, y, m, first: new Date(y, m, 1), from: monthStart(y, m), to: monthEnd(y, m), label: monthName(y, m), current: ymOf(new Date(y, m, 1)) === ymOf(now) });
+    if (p.kind === 'month' && /^\d{4}-\d{2}$/.test(p.ym || '')) {
+      const [y, mm] = p.ym.split('-').map(Number);
+      return Object.assign({ kind: 'month' }, one(y, mm - 1));
+    }
+    let from, to, label, leftLabel;
+    if (p.kind === 'last' && p.n > 1) {
+      const first = new Date(now.getFullYear(), now.getMonth() - p.n + 1, 1);
+      from = iso(first); to = monthEnd(now.getFullYear(), now.getMonth());
+      label = (first.getFullYear() === now.getFullYear() ? first.toLocaleString('en-IN', { month: 'short' }) : monthName(first.getFullYear(), first.getMonth(), true)) + ' – ' + monthName(now.getFullYear(), now.getMonth(), true);
+      leftLabel = 'Left over in ' + (p.n === 12 ? '12 months' : p.n + ' months');
+    } else if (p.kind === 'fy') {
+      const fy = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;   // April to March
+      from = fy + '-04-01'; to = (fy + 1) + '-03-31';
+      label = 'FY ' + fy + '–' + String(fy + 1).slice(2);
+      leftLabel = 'Left over this financial year';
+    } else if (p.kind === 'range' && p.from && p.to && p.from <= p.to) {
+      from = p.from; to = p.to;
+      label = dayLabel(from, from.slice(0, 4) !== to.slice(0, 4)) + ' – ' + dayLabel(to, true);
+      leftLabel = 'Left over in these dates';
+    } else {
+      return Object.assign({ kind: 'this' }, one(now.getFullYear(), now.getMonth()));
+    }
+    const first = new Date(from + 'T00:00:00');
+    const end = new Date(Math.min(new Date(to + 'T00:00:00'), new Date(todayIso() + 'T00:00:00')));
+    const months = Math.max(1, Math.round(((end - first) / 864e5 + 1) / 30.44));
+    return { kind: p.kind, single: false, current: false, y: now.getFullYear(), m: now.getMonth(), first, from, to, label, leftLabel, months };
+  }
+  function setPeriod(p) {
+    heroPeriod = p;
+    try { localStorage.setItem(PERIOD_KEY, JSON.stringify(p)); } catch (e) { /* ignore */ }
+    if ($('#period-sheet').open) $('#period-sheet').close();
+    renderHome();
   }
   /** Everything the Money left card shows, for the chosen period. */
   function heroData() {
@@ -905,11 +948,13 @@
     const t = Store.totals(r.from, r.to);
     const carryOn = Store.get().settings.carryForward !== false;
     const loansNet = t.borrowed + t.got_back - t.lent - t.paid_back;
-    if (r.n === 1) {
+    if (r.single) {
       const plan = Store.budgetPlan(r.y, r.m);
       return { r, t, plan, loansNet, left: plan.totalLeft, carry: carryOn ? plan.carry : 0, before: 0, base: plan.base > 0 ? plan.base : t.income, showCarry: carryOn && !!(plan.carry || plan.hasEarlier) };
     }
-    const before = carryOn ? Store.carryInto(r.first.getFullYear(), r.first.getMonth()) : 0;
+    // everything left over before the period starts (counted only to say what you have now)
+    const dayBefore = iso(new Date(r.first.getTime() - 864e5));
+    const before = carryOn ? Store.totals('0000-01-01', dayBefore).left : 0;
     return { r, t, loansNet, left: t.left, carry: 0, before, base: t.income + loansNet > 0 ? t.income + loansNet : t.income, showCarry: false };
   }
 
@@ -919,29 +964,31 @@
     const day = now.getDate(), days = new Date(y, m + 1, 0).getDate();
     const h = heroData(), t = h.t;
     $('#hero-month').textContent = h.r.label;
-    $('#hero-range').value = String(h.r.n);
-    const daysSoFar = Math.max(1, Math.round((new Date(todayIso() + 'T00:00:00') - h.r.first) / 864e5) + 1);
+    const lastDay = new Date(Math.min(new Date(h.r.to + 'T00:00:00'), new Date(todayIso() + 'T00:00:00')));
+    const daysSoFar = Math.max(1, Math.round((lastDay - h.r.first) / 864e5) + 1);
     $('#hero-sub').textContent = t.expense ? 'avg ' + inr(Math.round(t.expense / daysSoFar)) + '/day' : '';
-    const plan = h.r.n === 1 ? h.plan : Store.budgetPlan(y, m);
+    const plan = h.r.current ? h.plan : Store.budgetPlan(y, m);   // the Budget plan card is always this month
     $('#hero-left').textContent = inr(Math.round(h.left));
     $('#hero-left').classList.toggle('neg', h.left < 0);
-    $('.hero-nums .hero-label').textContent = h.r.n === 1 ? 'Money left' : 'Left over in ' + (h.r.n >= 12 ? h.r.n / 12 + (h.r.n === 12 ? ' year' : ' years') : h.r.n + ' months');
+    $('.hero-nums .hero-label').textContent = h.r.single ? 'Money left' : h.r.leftLabel;
     // the ring: how much of the money is spent and saved
     const base = h.base;
     const pctLeft = base > 0 ? Math.round((Math.max(0, h.left) / base) * 100) : null;
     $('#hero-ring').innerHTML = ring(base > 0 ? [{ frac: t.expense / base, cls: 'spent' }, { frac: t.saving / base, cls: 'saved' }] : [], 104, 11,
       pctLeft == null ? '<b>—</b>' : '<b>' + Math.min(100, pctLeft) + '%</b><small>left</small>');
-    const prevName = new Date(y, m - 1, 1).toLocaleString('en-IN', { month: 'short' });
-    $('#hero-carry').hidden = !(h.showCarry || h.r.n > 1);
+    const hp = h.plan;   // the chosen month's own plan (one month only)
+    const prevName = h.r.single ? new Date(h.r.y, h.r.m - 1, 1).toLocaleString('en-IN', { month: 'short' }) : '';
+    const perMonth = !h.r.single && h.r.months >= 2;
+    $('#hero-carry').hidden = !(h.showCarry || perMonth);
     if (h.showCarry) {
-      const sign = plan.carry < 0 ? '−' : '+';
-      $('#hero-carry').innerHTML = 'This month ' + inr(Math.round(plan.monthLeft)) + ' ' + sign +
-        ' ' + prevName + ' <b class="' + (plan.carry < 0 ? 'neg-ink' : '') + '">' + inr(Math.abs(Math.round(plan.carry))) + '</b>';
-    } else if (h.r.n > 1) {
-      $('#hero-carry').innerHTML = 'about <b>' + inr(Math.round(h.left / h.r.n)) + '</b> a month';
+      const sign = hp.carry < 0 ? '−' : '+';
+      $('#hero-carry').innerHTML = (h.r.current ? 'This month ' : new Date(h.r.y, h.r.m, 1).toLocaleString('en-IN', { month: 'short' }) + ' ') + inr(Math.round(hp.monthLeft)) + ' ' + sign +
+        ' ' + prevName + ' <b class="' + (hp.carry < 0 ? 'neg-ink' : '') + '">' + inr(Math.abs(Math.round(hp.carry))) + '</b>';
+    } else if (perMonth) {
+      $('#hero-carry').innerHTML = 'about <b>' + inr(Math.round(h.left / h.r.months)) + '</b> a month';
     }
     const dueAmt = Store.duesTotal();
-    $('#hero-dues').hidden = !dueAmt || h.r.n !== 1;
+    $('#hero-dues').hidden = !dueAmt || !h.r.current;
     if (dueAmt) $('#hero-dues').innerHTML = '⏳ ' + inr(Math.round(dueAmt)) + ' due · <b>' + inr(Math.round(h.left - dueAmt)) + '</b> after paying';
     renderDues();
     renderPlan($('#plan-body'), plan, true);
@@ -952,8 +999,8 @@
     $('#t-saved').textContent = inrShort(t.saving);
 
     const budget = +Store.get().settings.budget || 0;
-    $('#budget-box').hidden = !budget || h.r.n > 1;   // the spending limit is per month
-    if (budget && h.r.n === 1) {
+    $('#budget-box').hidden = !budget || !h.r.current;   // the spending limit is for this month
+    if (budget && h.r.current) {
       const used = t.expense / budget;
       const left = budget - t.expense;
       $('#budget-text').textContent = inr(Math.round(t.expense)) + ' of ' + inr(budget) + (left >= 0 ? ' · ' + inr(Math.round(left / Math.max(1, days - day + 1))) + '/day left' : ' · over by ' + inr(Math.round(-left)));
@@ -999,10 +1046,56 @@
   $('#auto-card').addEventListener('click', () => { go('settings'); openCard('rules-card'); });
   $('#plan-edit').addEventListener('click', () => { go('settings'); openCard('plan-settings'); });
 
-  $('#hero-range').addEventListener('change', (e) => {
-    heroN = +e.target.value || 1;
-    try { localStorage.setItem(HERO_KEY, String(heroN)); } catch (err) { /* ignore */ }
-    renderHome();
+  /* ---------- "Show money for": quick picks, a month, or dates ------------ */
+  const periodSheet = $('#period-sheet');
+  let pmYear = new Date().getFullYear();
+  const QUICK = [
+    ['this', 'This month'], ['prev', 'Last month'], ['last3', 'Last 3 months'], ['last6', 'Last 6 months'], ['fy', 'This financial year'], ['last12', 'Last 12 months'],
+  ];
+  const quickOf = (p) => (p.kind === 'this' ? 'this' : p.kind === 'fy' ? 'fy' : p.kind === 'last' ? 'last' + p.n
+    : p.kind === 'month' && p.ym === ymOf(new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1)) ? 'prev' : '');
+  function renderPeriodSheet() {
+    const p = heroPeriod, now = new Date(), cur = ymOf(now);
+    $('#period-quick').innerHTML = QUICK.map(([k, label]) => `<button type="button" class="chip ${quickOf(p) === k ? 'on' : ''}" data-quick="${k}">${label}</button>`).join('');
+    $('#pm-year').textContent = pmYear;
+    $('#pm-next').disabled = pmYear >= now.getFullYear();
+    const withEntries = new Set(Store.active().map((t) => t.date.slice(0, 7)));
+    const chosen = p.kind === 'month' ? p.ym : p.kind === 'this' ? cur : '';
+    $('#pm-grid').innerHTML = Array.from({ length: 12 }, (_, i) => {
+      const ym = pmYear + '-' + pad(i + 1);
+      const name = new Date(pmYear, i, 1).toLocaleString('en-IN', { month: 'short' });
+      return `<button type="button" class="pm ${ym === chosen ? 'on' : ''} ${withEntries.has(ym) ? 'has' : ''}" data-ym="${ym}" ${ym > cur ? 'disabled' : ''} aria-label="${name} ${pmYear}">${name}</button>`;
+    }).join('');
+    const r = heroRange();
+    $('#pr-from').value = r.from > todayIso() ? todayIso() : r.from; $('#pr-to').value = r.to > todayIso() ? todayIso() : r.to;
+    $('#pr-from').max = $('#pr-to').max = todayIso();
+  }
+  $('#hero-period').addEventListener('click', (e) => {
+    e.stopPropagation();
+    pmYear = heroRange().y || new Date().getFullYear();
+    if (heroPeriod.kind === 'month') pmYear = +heroPeriod.ym.slice(0, 4);
+    renderPeriodSheet();
+    periodSheet.showModal();
+  });
+  $('#period-quick').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-quick]'); if (!b) return;
+    const k = b.dataset.quick, now = new Date();
+    if (k === 'this') setPeriod({ kind: 'this' });
+    else if (k === 'prev') setPeriod({ kind: 'month', ym: ymOf(new Date(now.getFullYear(), now.getMonth() - 1, 1)) });
+    else if (k === 'fy') setPeriod({ kind: 'fy' });
+    else setPeriod({ kind: 'last', n: +k.slice(4) });
+  });
+  $('#pm-prev').addEventListener('click', () => { pmYear--; renderPeriodSheet(); });
+  $('#pm-next').addEventListener('click', () => { pmYear = Math.min(new Date().getFullYear(), pmYear + 1); renderPeriodSheet(); });
+  $('#pm-grid').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ym]'); if (!b || b.disabled) return;
+    setPeriod(b.dataset.ym === ymOf(new Date()) ? { kind: 'this' } : { kind: 'month', ym: b.dataset.ym });
+  });
+  $('#pr-apply').addEventListener('click', () => {
+    const from = $('#pr-from').value, to = $('#pr-to').value;
+    if (!from || !to) { toast('Choose both dates.'); return; }
+    if (from > to) { toast('"From" must be before "To".'); return; }
+    setPeriod({ kind: 'range', from, to });
   });
 
   /** Tap a figure on the Money left card: see what it is made of. */
@@ -1036,10 +1129,10 @@
     ].filter(([, v]) => v);
     if (h.carry) rows.push([h.carry < 0 ? 'Shortfall from ' + prev : 'Left over from ' + prev, Math.abs(h.carry), h.carry < 0 ? '−' : '+']);
     const sum = rows.map(([label, v, sign]) => `<div class="pb-row${sign === '−' ? ' neg' : ''}"><span>${sign} ${label}</span><b>${inr(Math.round(v))}</b></div>`).join('') +
-      `<div class="pb-row pb-total"><span>= ${r.n === 1 ? 'Money left' : 'Left over in this period'}</span><b>${inr(Math.round(h.left))}</b></div>`;
+      `<div class="pb-row pb-total"><span>= ${r.single ? 'Money left' : 'Left over in this period'}</span><b>${inr(Math.round(h.left))}</b></div>`;
     const dueAmt = Store.duesTotal();
-    const dueNote = dueAmt ? `<p class="muted small">⏳ <b>${inr(Math.round(dueAmt))}</b> is still due (rent etc.) and not counted yet — after paying it, <b>${inr(Math.round(h.left - dueAmt))}</b> would be left.</p>` : '';
-    const now = r.n > 1 && h.before ? `<p class="muted small">Counting what was left before ${r.first.toLocaleString('en-IN', { month: 'short', year: 'numeric' })}, you have <b>${inr(Math.round(h.left + h.before))}</b> now.</p>` : '';
+    const dueNote = dueAmt && r.current ? `<p class="muted small">⏳ <b>${inr(Math.round(dueAmt))}</b> is still due (rent etc.) and not counted yet — after paying it, <b>${inr(Math.round(h.left - dueAmt))}</b> would be left.</p>` : '';
+    const now = !r.single && h.before ? `<p class="muted small">Counting what was left before ${dayLabel(r.from, true)}, you have <b>${inr(Math.round(h.left + h.before))}</b> by the end of these dates.</p>` : '';
     personKey = null;
     $('#ps-name').textContent = '💰 Money left · ' + r.label;
     $('#ps-balance').innerHTML = inr(Math.round(h.left)) + (h.base > 0 ? ' <span class="muted small">· ' + pct(left) + '% of ' + inr(Math.round(h.base)) + ' still left</span>' : '');
