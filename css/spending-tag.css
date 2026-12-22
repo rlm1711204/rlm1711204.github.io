@@ -1,0 +1,24 @@
+/* Small, transparent action in the existing gap beside Recent. */
+#spending-tag {
+  position: relative; border: 0; padding: 0; background: transparent;
+  width: 44px; height: 24px; font-size: 19px; line-height: 1;
+}
+#spending-tag::after { content: ""; position: absolute; inset: -10px 0; }
+#tag-sheet { overscroll-behavior: contain; max-height: 92dvh; }
+#tag-month { max-width: 100%; min-width: 0; }
+#tag-result { font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+#tag-result .tag-award {
+  display: flex; align-items: center; gap: 14px; padding: 12px;
+  background: var(--accent-soft); border-radius: var(--radius);
+}
+#tag-result .tag-badge { width: 62px; flex: none; color: var(--accent); }
+#tag-result .tag-award strong { font-size: 19px; }
+#tag-result .tag-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+#tag-result .tag-chips span { background: var(--surface-2); padding: 4px 9px; border-radius: 20px; font-size: 12px; }
+#tag-result .tag-compare { margin: 14px 0; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+#tag-result .tag-compare strong { display: block; color: var(--ink); font-size: 14px; }
+#tag-result h3 { margin: 14px 0 6px; }
+#tag-result p { margin: 6px 0; }
+#tag-result ul { padding-left: 19px; margin: 6px 0; }
+#tag-result li { margin: 4px 0; }
+#tag-result li::marker { color: var(--accent); }
