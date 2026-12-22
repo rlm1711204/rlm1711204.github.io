@@ -52,6 +52,8 @@
       <ul class="tips"><li>Use ‹ › to move between months.</li>
         <li>Search finds entries in <b>all months</b> — try a shop, a person or an amount.</li>
         <li>The chips filter by type, and by family member when you have added any.</li>
+        <li>Each monthly total adds the matching amounts, including money given and received. When both appear, the bar also shows how much went out and came in.</li>
+        <li>The percentage compares the total with all visible <b>Salary</b> income that month. <b>All months</b> uses the combined salary of the matching months. If a salary is missing, only the total is shown.</li>
         <li>Private entries stay hidden until you unlock with your PIN.</li></ul>` },
     people: { t: '🤝 Given & taken', b: `
       <p>Keeps track of money lent and borrowed. Type on the Home screen:</p>

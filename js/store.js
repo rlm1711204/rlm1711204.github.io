@@ -411,6 +411,39 @@
 
   function inRange(t, from, to) { return t.date >= from && t.date <= to; }
 
+  // History adds the amounts of all matching rows, including loans and repayments.
+  // Salary is independent of the search and chips, but still respects the PIN.
+  const INFLOW = new Set(['income', 'borrowed', 'got_back']);
+  function historyTotals(matches) {
+    const months = new Map();
+    const empty = () => ({ amount: 0, incoming: 0, salary: 0, count: 0 });
+    for (const t of matches) {
+      const key = monthKey(t.date);
+      if (!months.has(key)) months.set(key, empty());
+      const m = months.get(key);
+      m.amount = r2(m.amount + t.amount);
+      if (INFLOW.has(t.type)) m.incoming = r2(m.incoming + t.amount);
+      m.count++;
+    }
+    for (const t of active()) {
+      if (t.type !== 'income' || t.category !== 'Salary' || (masked && t.private)) continue;
+      const m = months.get(monthKey(t.date));
+      if (m) m.salary = r2(m.salary + t.amount);
+    }
+    const total = empty();
+    let missing = 0;
+    for (const m of months.values()) {
+      if (!m.salary) missing++;
+      m.percent = m.salary ? r2(100 * m.amount / m.salary) : null;
+      total.amount = r2(total.amount + m.amount);
+      total.incoming = r2(total.incoming + m.incoming);
+      total.salary = r2(total.salary + m.salary);
+      total.count += m.count;
+    }
+    total.percent = !missing && total.salary ? r2(100 * total.amount / total.salary) : null;
+    return { months, total, missing };
+  }
+
   /** Totals for every record type between two dates (inclusive, "YYYY-MM-DD"). */
   function totals(from, to) {
     const s = { expense: 0, income: 0, saving: 0, lent: 0, borrowed: 0, got_back: 0, paid_back: 0, count: 0 };
@@ -653,7 +686,7 @@
     const src = txns ? txns.filter((t) => !t.deleted) : active();
     const list = src.filter((t) => (!from || inRange(t, from, to))).sort((a, b) => a.date.localeCompare(b.date));
     for (const t of list) {
-      const inflow = ['income', 'borrowed', 'got_back'].includes(t.type);
+      const inflow = INFLOW.has(t.type);
       const h = headOf(t);
       rows.push([t.date, TYPE_LABEL[t.type] || t.type, t.category, h ? { need: 'Need', want: 'Want', saving: 'Saving' }[h] : '', t.person, t.note, t.amount.toFixed(2), inflow ? 'In' : 'Out', t.mode, t.member || 'Self', t.private ? 'Yes' : '', t.source || '']);
     }
@@ -667,7 +700,7 @@
     bills, billPaid, billLeft, dues, duesTotal, payDues, payAdvance, nextUnbilled, paidTill, skipBill, asksPaid,
     byItem, itemKey, gifts, budgetPlan, carryInto, headOf, categoryHead, HEADS, SPLIT_PRESETS, NEED_CATEGORIES,
     rules, addRule, updateRule, removeRule, linkToRule, applyRecurring, nextRun, ruleDate,
-    merge, replaceAll, totals, byCategory, byDay, byMonth, people, owesMe, toCSV, emptyData, TYPE_LABEL,
+    merge, replaceAll, totals, historyTotals, INFLOW, byCategory, byDay, byMonth, people, owesMe, toCSV, emptyData, TYPE_LABEL,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Store = api;
