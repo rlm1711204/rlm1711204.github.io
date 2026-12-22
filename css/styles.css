@@ -234,6 +234,19 @@ a.btn { text-decoration: none; color: inherit; box-sizing: border-box; }
 .chip { flex: none; border: 1.5px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 14px; font-size: 13.5px; font-weight: 600; color: var(--ink-2); }
 .chip.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .h-summary { margin: 4px 4px 0; }
+.history-total {
+  margin: 6px 0 4px; padding: 11px 14px; border-radius: 16px;
+  background: var(--accent-soft); color: var(--ink-2); font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.history-line { display: flex; justify-content: space-between; align-items: baseline; gap: 3px 10px; flex-wrap: wrap; }
+.history-line + .history-line, .history-flow { margin-top: 4px; }
+.history-line strong { font-size: 14px; color: var(--ink); }
+.history-line strong:last-child { font-size: 17px; overflow-wrap: anywhere; }
+.history-line b { color: var(--ink); }
+.history-total .meter { height: 4px; margin-top: 9px; background: var(--surface); }
+.history-total.combined { margin-top: 12px; background: var(--surface); border: 2px solid var(--accent); }
+.history-total.combined .meter { background: var(--accent-soft); }
 .hint { font-size: 13px; color: var(--ink-2); margin: 0 4px 12px; }
 
 /* ---------- Reports ---------- */

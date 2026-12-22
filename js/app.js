@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '1.18.0';
+  const APP_VERSION = '1.19.0';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
   const inr = (n) => (n < 0 ? '−' : '') + '₹' + Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -30,7 +30,7 @@
     if (s === iso(new Date(Date.now() - 864e5))) return 'Yesterday';
     return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
   };
-  const INFLOW = new Set(['income', 'borrowed', 'got_back']);
+  const INFLOW = Store.INFLOW;
   const IS_IOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const IS_STANDALONE = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const ordinal = (n) => n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th');
@@ -1225,6 +1225,21 @@
    * HISTORY
    * ===================================================================== */
   const hist = { y: new Date().getFullYear(), m: new Date().getMonth(), f: 'all', q: '', mem: null };
+  const entryCount = (n) => n + (n === 1 ? ' entry' : ' entries');
+  function historyTotalHTML(label, sum, combined = false, missing = 0) {
+    const { amount, incoming, count, salary, percent } = sum;
+    const split = incoming && incoming < amount
+      ? `<div class="history-flow">${inr(amount - incoming)} out · ${inr(incoming)} in</div>` : '';
+    const comparison = percent != null
+      ? `<b>${percent || (amount ? '&lt;0.01' : 0)}%</b> of ${inr(salary)} salary`
+      : combined ? `Salary missing for ${missing} ${missing === 1 ? 'month' : 'months'}` : 'No salary recorded';
+    return `<div class="history-total${combined ? ' combined' : ''}">
+      <div class="history-line"><strong>${label}</strong><strong>${inr(amount)}</strong></div>
+      <div class="history-line"><span>${entryCount(count)}</span><span>${comparison}</span></div>
+      ${split}
+      ${percent == null ? '' : `<div class="meter" aria-hidden="true"><span style="width:${Math.min(percent, 100)}%"></span></div>`}
+    </div>`;
+  }
   function renderHistory() {
     $('#h-month').textContent = monthName(hist.y, hist.m);
     const q = hist.q.trim().toLowerCase();
@@ -1246,29 +1261,49 @@
     if (q) list = list.filter((t) => [t.note, t.category, t.person, t.mode, String(t.amount), Parser.TYPES[t.type].label, t.date].join(' ').toLowerCase().includes(q));
     list.sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || '').localeCompare(a.createdAt || ''));
 
-    const spent = list.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
-    const inc = list.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
-    $('#h-summary').textContent = list.length ? list.length + ' entries' + (spent ? ' · spent ' + inr(Math.round(spent)) : '') + (inc ? ' · income ' + inr(Math.round(inc)) : '') + (q ? ' · all months' : '') : '';
-    $('.month-nav', $('#view-history')).style.visibility = q ? 'hidden' : '';
+    const sums = (q || hist.f !== 'all' || hist.mem != null) && list.length ? Store.historyTotals(list) : null;
+    let summary = list.length ? entryCount(list.length) : '';
+    if (sums) {
+      const n = sums.months.size;
+      summary += (q ? ' · ' + n + (n === 1 ? ' month' : ' months') : '') + ' · total ' + inr(sums.total.amount);
+    } else if (list.length) {
+      const spent = list.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+      const inc = list.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+      summary += (spent ? ' · spent ' + inr(Math.round(spent)) : '') + (inc ? ' · income ' + inr(Math.round(inc)) : '');
+    }
+    $('#h-summary').textContent = summary;
+    $('.month-nav', $('#view-history')).hidden = !!q;
 
     // monthly payments not paid yet in this month (they are not counted as spent)
     const mFrom = monthStart(hist.y, hist.m), mTo = monthEnd(hist.y, hist.m), today = todayIso();
     const unpaid = (hist.f === 'all' || hist.f === 'expense' || hist.f === 'saving') && hist.mem == null
       ? Store.bills().filter((b) => b.date <= today && Store.billLeft(b) >= 0.5 && (q ? (b.note + ' ' + b.category).toLowerCase().includes(q) : b.date >= mFrom && b.date <= mTo) && (hist.f === 'all' || b.type === hist.f)) : [];
     let html = unpaid.length ? `<div class="day-head"><span>⏳ Not paid yet</span><span>${inr(Math.round(unpaid.reduce((sum, b) => sum + Store.billLeft(b), 0)))} due</span></div>` + group(unpaid.map(dueRowHTML).join('')) : '';
-    let lastDate = '', rows = '';
+    let rows = '';
     const dayTotals = {};
     list.forEach((t) => { if (t.type === 'expense') dayTotals[t.date] = (dayTotals[t.date] || 0) + t.amount; });
-    for (const t of list) {
-      if (t.date !== lastDate) {
-        html += group(rows); rows = '';
+    for (const [i, t] of list.entries()) {
+      if (!rows) {
         html += `<div class="day-head"><span>${niceDate(t.date)}</span><span>${dayTotals[t.date] ? 'spent ' + inr(Math.round(dayTotals[t.date])) : ''}</span></div>`;
-        lastDate = t.date;
       }
       rows += rowHTML(t);
+      const next = list[i + 1];
+      if (next && next.date === t.date) continue;
+      html += group(rows); rows = '';
+      const ym = t.date.slice(0, 7);
+      if (sums && (!next || next.date.slice(0, 7) !== ym)) {
+        const [y, m] = ym.split('-').map(Number);
+        html += historyTotalHTML(monthName(y, m - 1) + ' total', sums.months.get(ym));
+      }
     }
-    html += group(rows);
-    $('#history').innerHTML = (html || (hiddenN && hist.f === 'all' && hist.mem == null ? '' : '<p class="empty">No entries ' + (q ? 'match "' + esc(hist.q) + '"' : 'in ' + monthName(hist.y, hist.m)) + '.</p>')) + (q ? '' : lockedRow(hiddenN));
+    if (sums && sums.months.size > 1) {
+      html += historyTotalHTML('All months', sums.total, true, sums.missing);
+    }
+    const onlyLocked = !q && hiddenN && hist.f === 'all' && hist.mem == null;
+    if (!html && !onlyLocked) {
+      html = '<p class="empty">No entries ' + (q ? 'match "' + esc(hist.q) + '"' : 'in ' + monthName(hist.y, hist.m)) + '.</p>';
+    }
+    $('#history').innerHTML = html + (q ? '' : lockedRow(hiddenN));
   }
   function dueRowHTML(b) {
     const paid = Store.billPaid(b);
