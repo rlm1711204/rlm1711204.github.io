@@ -19,6 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/spending-tag.css">
   <script src="js/look.js"></script>
 </head>
 <body>
@@ -116,7 +117,7 @@
         <button class="icon-btn xs" id="drive-offer-close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
 
-      <div class="section-head"><h2>Recent</h2><button class="link" data-go="history">See all</button></div>
+      <div class="section-head"><h2>Recent</h2><button type="button" id="spending-tag" hidden aria-label="My Spending Tag" aria-haspopup="dialog" aria-controls="tag-sheet" title="My Spending Tag">🏷️</button><button class="link" data-go="history">See all</button></div>
       <div id="recent" class="list"></div>
     </section>
 
@@ -618,6 +619,15 @@
   <div id="toast" class="toast" role="status" hidden></div>
   <div id="print-report" class="print-only"></div>
 
+  <dialog id="tag-sheet" class="sheet" aria-labelledby="tag-title">
+    <div class="sheet-head">
+      <h2 id="tag-title">My Spending Tag</h2>
+      <button type="button" class="icon-btn sm" data-close aria-label="Close">✕</button>
+    </div>
+    <label class="field"><span>Month</span><select id="tag-month"></select></label>
+    <div id="tag-result" aria-live="polite"></div>
+  </dialog>
+
   <script src="js/parser.js"></script>
   <script src="js/store.js"></script>
   <script src="js/charts.js"></script>
@@ -628,5 +638,7 @@
   <script src="js/lock.js"></script>
   <script src="js/help.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/spending-tag.js"></script>
+  <script src="js/spending-tag-view.js"></script>
 </body>
 </html>
